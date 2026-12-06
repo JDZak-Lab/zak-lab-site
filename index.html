@@ -125,7 +125,7 @@ header{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;border-
 .dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 20px;margin:20px 0 0;font-size:15px}
 .dl dt{color:var(--mute)}.dl dd{margin:0}
 /* lab manual (unlisted, encrypted) */
-body.mm>section,body.mm .links{display:none}
+body.mm>section{display:none}.links a.lres{display:inline-flex;align-items:center;gap:6px}body.mm .links a.lres{background:#ffffff1f}
 #lab-manual{display:none}body.mm #lab-manual{display:block}
 .lock{max-width:460px;margin:clamp(24px,8vh,96px) auto;text-align:left}
 .lock form{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
@@ -231,7 +231,7 @@ footer a{color:#dbe1f5}
 <header><nav class="nav" aria-label="Main">
 <a class="mark" href="#top" onclick="document.body.classList.remove('mm')"><svg class="lg" viewBox="0 0 558 154" role="img" aria-label="Zak Lab"><use href="#zlogo"/></svg></a>
 <div class="links" id="links">
-<a href="#people">People</a><a href="#research">Research</a><a href="#publications">Publications</a><a href="#teaching">Teaching</a><a href="#news">News</a><a href="#contact">Contact</a>
+<a href="#people">People</a><a href="#research">Research</a><a href="#publications">Publications</a><a href="#teaching">Teaching</a><a href="#news">News</a><a href="#contact">Contact</a><a href="#lab-manual" class="lres"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Lab Resources</a>
 </div></nav></header>
 
 <section class="hero" id="top">
