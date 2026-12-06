@@ -109,7 +109,7 @@ header{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;border-
 .note{font-size:13px;color:var(--mute);margin-top:16px}
 .empty{color:var(--mute);padding:24px 0}
 /* teaching */
-.courses{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.courses{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}@supports (grid-template-rows:subgrid){.courses .card{display:grid;grid-row:span 6;grid-template-rows:subgrid;row-gap:12px;align-content:start}.courses .card>a{align-self:end;justify-self:start}.courses .card>.xl{align-self:end}}
 .cell{height:170px;margin:-4px 0 8px;background:light-dark(#0b1a4a,#c9d3f5);-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
 .code{font:700 15px "Schibsted Grotesk",sans-serif;color:var(--redt)}
 .xl{font-size:13px;color:var(--mute)}
