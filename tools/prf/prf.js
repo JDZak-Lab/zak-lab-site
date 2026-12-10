@@ -10,7 +10,7 @@
   const cfg = JSON.parse(document.getElementById('prf-cfg').textContent);
   const FUNDS = ['Zak NIH', 'Zak Startup', 'Zak BSF', 'Zak UChicago'];
   const PDFJS = new URL('pdfjs/', document.currentScript ? document.currentScript.src : location.href).href; // pdf.js 5.7.284, vendored
-  const SDK = 'https://esm.sh/@anthropic-ai/sdk@1.19.0';
+  const SDK = new URL('anthropic-sdk.min.mjs', document.currentScript ? document.currentScript.src : location.href).href; // @anthropic-ai/sdk 1.19.0, vendored
   const KEY = 'zlprf.settings';
   const DEF = { preparer: 'Joseph Zak', contactName: 'Joseph Zak', contactPhone: '', room: '4104', bldg: 'SEL', mailCode: '', attn: 'Zak', claudeKey: '', gmailClientId: '', testMode: false, testTo: '' };
   let S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}'));
@@ -118,7 +118,7 @@
       <label>Claude API key (reads invoices; optional)<input data-s="claudeKey" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
       <label>Google OAuth client ID (Gmail sending; optional)<input data-s="gmailClientId" placeholder="…apps.googleusercontent.com"></label>
     </div>
-    <p class="pf-msg">Without a Claude key the tool pulls the order number, totals and vendor from PDF text, and you fill in the line items. The key and settings never leave this browser except to call the Claude API.</p>
+    <p class="pf-msg">With a Claude key the invoice is read as soon as you pick the fund and the file. Without one, the tool pulls the order number, totals and vendor from PDF text, and you fill in the line items. The key and settings never leave this browser except to call the Claude API.</p>
   </details>`;
 
   const $ = id => document.getElementById(id);
@@ -134,9 +134,11 @@
 
   // ---- step 1 ----
   const canRead = () => { $('pf-read').disabled = !($('pf-fund').value && $('pf-file').files.length); };
-  $('pf-fund').addEventListener('change', canRead);
+  // With a Claude key, reading starts as soon as both the fund and the file are chosen.
+  const autoRead = () => { canRead(); if (S.claudeKey && !$('pf-read').disabled) $('pf-read').click(); };
+  $('pf-fund').addEventListener('change', autoRead);
   async function loadFile() { const f = $('pf-file').files[0]; invoice = f ? { name: f.name, type: f.type || 'application/octet-stream', bytes: new Uint8Array(await f.arrayBuffer()) } : null; }
-  $('pf-file').addEventListener('change', () => { canRead(); loadFile(); });
+  $('pf-file').addEventListener('change', () => { loadFile(); autoRead(); });
   $('pf-manual').addEventListener('click', async () => { if (!$('pf-fund').value) return msg('pf-m1', 'Choose a funding source first.', 'err'); await loadFile(); showReview({ items: [{}] }); });
   $('pf-read').addEventListener('click', async () => {
     const b = $('pf-read'); b.disabled = true;
