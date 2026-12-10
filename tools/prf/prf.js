@@ -18,6 +18,17 @@
   let S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}'));
   const save = () => { const o = {}; for (const k in S) if (S[k] !== DEF[k]) o[k] = S[k]; localStorage.setItem(KEY, JSON.stringify(o)); };
   let invoice = null; // {name, type, bytes}
+  // Shared lab relay (Google Apps Script under the lab Gmail): sends the email and
+  // reads invoices with the lab's Claude key, so any browser works without setup.
+  const relay = cfg.relay && cfg.relay.url ? cfg.relay : null;
+  async function callRelay(payload) {
+    const r = await fetch(relay.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ token: relay.token }, payload)) });
+    const j = await r.json().catch(() => ({ ok: false, error: 'Bad response (' + r.status + ')' }));
+    if (!j.ok) throw new Error(j.error || 'Relay error');
+    return j;
+  }
+  let relayStatus = null;
+  const relayInfo = () => relayStatus || (relayStatus = callRelay({ action: 'status' }).catch(e => { relayStatus = null; throw e; }));
 
   const css = `
   #prf-app{--g:12px}
@@ -94,6 +105,7 @@
     </div>
     <label style="margin-bottom:12px">Message<textarea id="pf-body"></textarea></label>
     <div class="pf-btns">
+      <button id="pf-relay" class="pf-hide">Send to accounting</button>
       <button id="pf-eml">Open as email draft (.eml)</button>
       <button id="pf-gmail" class="pf-hide">Send with Gmail</button>
       <button class="sec" id="pf-xlsx">Download PRF only (.xlsx)</button>
@@ -137,7 +149,7 @@
   // ---- step 1 ----
   const canRead = () => { $('pf-read').disabled = !($('pf-fund').value && $('pf-file').files.length); };
   // With a Claude key, reading starts as soon as both the fund and the file are chosen.
-  const autoRead = () => { canRead(); if (S.claudeKey && !$('pf-read').disabled) $('pf-read').click(); };
+  const autoRead = () => { canRead(); if ((S.claudeKey || relay) && !$('pf-read').disabled) $('pf-read').click(); };
   $('pf-fund').addEventListener('change', autoRead);
   async function loadFile() { const f = $('pf-file').files[0]; invoice = f ? { name: f.name, type: f.type || 'application/octet-stream', bytes: new Uint8Array(await f.arrayBuffer()) } : null; }
   $('pf-file').addEventListener('change', () => { loadFile(); autoRead(); });
@@ -147,7 +159,7 @@
     try {
       await loadFile();
       let data;
-      if (S.claudeKey) { msg('pf-m1', 'Reading the invoice with Claude…'); data = await readWithClaude(invoice); }
+      if (S.claudeKey || relay) { msg('pf-m1', 'Reading the invoice with Claude…'); data = await readWithClaude(invoice); }
       else if (invoice.type === 'application/pdf') { msg('pf-m1', 'Reading PDF text…'); data = P.parseInvoiceText(await pdfText(invoice.bytes)); data._basic = true; }
       else { data = { items: [{}] }; data._basic = true; }
       showReview(data);
@@ -188,20 +200,25 @@
   };
 
   async function readWithClaude(inv) {
-    const { default: Anthropic } = await import(SDK);
-    const client = new Anthropic({ apiKey: S.claudeKey, dangerouslyAllowBrowser: true });
     const b64 = btoa(Array.from(inv.bytes, c => String.fromCharCode(c)).join(''));
     const isPdf = inv.type === 'application/pdf';
     const src = { type: 'base64', media_type: isPdf ? 'application/pdf' : inv.type, data: b64 };
-    const res = await client.beta.messages.create({
-      model: 'claude-opus-5-5', max_tokens: 16000,
-      betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    const body = {
+      model: 'claude-opus-5-5', max_tokens: 16000, fallbacks: 'default',
       output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
       messages: [{ role: 'user', content: [
         isPdf ? { type: 'document', source: src } : { type: 'image', source: src },
         { type: 'text', text: 'This is a vendor invoice, quote or order confirmation for a university research lab. Extract the fields for a purchase requisition form. Copy numbers exactly as printed; do not invent values. category: supplies for consumables and reagents, equipment for durable instruments, services for service/software/subscriptions, other otherwise.' }
       ] }]
-    });
+    };
+    let res;
+    if (S.claudeKey) {
+      const { default: Anthropic } = await import(SDK);
+      const client = new Anthropic({ apiKey: S.claudeKey, dangerouslyAllowBrowser: true });
+      res = await client.beta.messages.create(Object.assign({ betas: ['server-side-fallback-2026-07-01'] }, body));
+    } else {
+      res = (await callRelay({ action: 'extract', request: body })).message;
+    }
     if (res.stop_reason === 'refusal') throw new Error('Claude declined to read this file');
     const txt = res.content.filter(c => c.type === 'text').map(c => c.text).join('');
     const j = JSON.parse(txt);
@@ -277,7 +294,10 @@
   let lastAuto = {};
   function refreshSend() {
     if ($('pf-send').classList.contains('pf-hide')) return;
-    $('pf-to').value = S.testMode ? (S.testTo ? S.testTo + '  (test mode)' : 'Test mode is on: add your address in Settings') : cfg.to;
+    if (relay) {
+      $('pf-relay').classList.remove('pf-hide'); $('pf-eml').classList.add('sec');
+      relayInfo().then(st => { $('pf-to').value = st.live ? st.to : st.to + '  (test mode: set LIVE to yes in the lab script to send to accounting)'; }).catch(e => { $('pf-to').value = 'Lab mail relay unreachable: ' + e.message; });
+    } else $('pf-to').value = S.testMode ? (S.testTo ? S.testTo + '  (test mode)' : 'Test mode is on: add your address in Settings') : cfg.to;
     const d = formData(), tot = P.num(d.total);
     const subj = `PRF: ${vendorName()}${d.orderNumber ? ' #' + d.orderNumber : ''} (${d.funding})`;
     const body = `Hello,\n\nAttached are the PRF and the ${invoice ? 'invoice' : 'order details'} for ${vendorName()}${d.orderNumber ? ' order ' + d.orderNumber : ''}${tot !== null ? ', total ' + fmt(tot) : ''}.\nFunding source: ${d.funding}\n\nThank you,\n${S.preparer}`;
@@ -317,6 +337,24 @@
     const e = check() || (!recipient() ? 'Test mode is on: add your address in Settings, or turn test mode off.' : ''); if (e) return msg('pf-m3', e, 'err');
     download(await mime(true), base() + '.eml', 'message/rfc822');
     msg('pf-m3', `Draft downloaded. Open it to get a new Outlook message to ${recipient()} with the PRF and invoice attached, then click Send.`, 'ok');
+  });
+
+  let rArmed = false;
+  $('pf-relay').addEventListener('click', async () => {
+    const e = check(); if (e) return msg('pf-m3', e, 'err');
+    const b = $('pf-relay');
+    let st; try { st = await relayInfo(); } catch (err) { return msg('pf-m3', 'Lab mail relay unreachable: ' + err.message + '. Use the email draft instead.', 'err'); }
+    if (!rArmed) { rArmed = true; b.textContent = `Confirm: send to ${st.to}`; b.classList.add('warn'); msg('pf-m3', 'Click again to send now.'); return; }
+    b.disabled = true; msg('pf-m3', 'Sending…');
+    try {
+      const prf = await makePRF();
+      const toB64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+      const atts = [{ name: base() + '.xlsx', type: XLSX, data: toB64(prf) }];
+      if (invoice) atts.push({ name: invoice.name, type: invoice.type, data: toB64(invoice.bytes) });
+      const r = await callRelay({ action: 'send', subject: $('pf-subj').value, body: $('pf-body').value, attachments: atts });
+      msg('pf-m3', r.live ? `Sent to ${r.to} from the lab Gmail.` : `Test email sent to ${r.to} (marked [TEST]). Nothing went to accounting.`, 'ok');
+    } catch (err) { msg('pf-m3', 'Not sent: ' + (err.message || err), 'err'); }
+    b.disabled = false; rArmed = false; b.textContent = 'Send to accounting'; b.classList.remove('warn');
   });
 
   // Gmail: Google Identity Services token in the browser, then the Gmail send API.
