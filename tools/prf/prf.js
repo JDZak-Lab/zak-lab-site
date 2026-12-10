@@ -12,9 +12,11 @@
   const PDFJS = new URL('pdfjs/', document.currentScript ? document.currentScript.src : location.href).href; // pdf.js 5.7.284, vendored
   const SDK = new URL('anthropic-sdk.min.mjs', document.currentScript ? document.currentScript.src : location.href).href; // @anthropic-ai/sdk 1.19.0, vendored
   const KEY = 'zlprf.settings';
-  const DEF = { preparer: 'Joseph Zak', contactName: 'Joseph Zak', contactPhone: '', room: '4104', bldg: 'SEL', mailCode: '', attn: 'Zak', claudeKey: '', gmailClientId: '', testMode: false, testTo: '' };
+  // Lab-wide defaults can ride inside the encrypted page (cfg.defaults), so every
+  // browser that unlocks it gets them; each browser stores only what it changes.
+  const DEF = Object.assign({ preparer: 'Joseph Zak', contactName: 'Joseph Zak', contactPhone: '', room: '4104', bldg: 'SEL', mailCode: '', attn: 'Zak', claudeKey: '', gmailClientId: '', testMode: false, testTo: '' }, cfg.defaults || {});
   let S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}'));
-  const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+  const save = () => { const o = {}; for (const k in S) if (S[k] !== DEF[k]) o[k] = S[k]; localStorage.setItem(KEY, JSON.stringify(o)); };
   let invoice = null; // {name, type, bytes}
 
   const css = `
